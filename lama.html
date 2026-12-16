@@ -175,7 +175,7 @@ setTimeout(function(){$('intro').classList.add('off');route()},calm?100:2300);
 
 /* voice chat */
 (function(){
-var E=function(i){return document.getElementById(i)},ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp','turns:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]};
+var E=function(i){return document.getElementById(i)},ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.relay.metered.ca:80']},{urls:['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'],username:'fecb24c9f6c22b94c599f575',credential:'PlLV9dIPDGUwvDpM'}]};
 var S={id:Math.random().toString(36).slice(2,10),on:false,code:'',name:'',tx:null,pcs:{},peers:{},stream:null,muted:false,meters:{},ctx:null,audios:{}};
 var vp=E('vp'),mic=E('mic'),st=E('vs'),DEF=st.textContent;
 try{E('vn').value=localStorage.getItem('lama.name')||''}catch(e){}
