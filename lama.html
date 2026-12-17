@@ -106,6 +106,15 @@ footer b{color:var(--g3);font-weight:700}
 #fs:hover{transform:scale(1.1)}
 body.ingame #fs{left:46px}
 #fstip{position:fixed;z-index:32;top:calc(max(6px,env(safe-area-inset-top,0px)) + 42px);left:6px;right:6px;max-width:330px;padding:10px 12px;border-radius:12px;border:1px solid #c9a22788;background:#111113f2;font-size:.85rem;line-height:1.5;color:var(--wh);box-shadow:0 10px 30px #000}
+#lite{position:fixed;z-index:31;top:max(6px,env(safe-area-inset-top,0px));right:6px;height:34px;padding:0 12px;display:flex;align-items:center;gap:8px;border-radius:999px;border:1px solid var(--g2);background:#050505b8;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:var(--g3);font-size:.82rem;font-weight:700;box-shadow:0 2px 10px #000a}
+#lite i{width:26px;height:14px;border-radius:99px;background:#3a3a3e;position:relative;transition:background .25s}
+#lite i::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--wh);transition:transform .25s}
+#lite[aria-pressed=true] i{background:var(--g2)}
+#lite[aria-pressed=true] i::after{transform:translateX(12px)}
+body.ingame #lite{display:none}
+body.lite *,body.lite *::before,body.lite *::after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none!important}
+body.lite #fx{display:none}
+body.lite .crown{filter:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important}#fx{display:none}}
 </style>
 </head>
@@ -131,6 +140,7 @@ body.ingame #fs{left:46px}
   <iframe id="frame" title="اللعبة" allow="clipboard-write; autoplay; fullscreen" allowfullscreen></iframe>
 </section>
 <button id="fs" type="button" aria-label="ملء الشاشة" title="ملء الشاشة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+<button id="lite" type="button" aria-pressed="false"><span>الوضع الخفيف</span><i aria-hidden="true"></i></button>
 <div id="fstip" hidden>ملء الشاشة غير متاح هنا. على الآيفون: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية» وافتح الموقع منها. وإذا فتحته من داخل تطبيق Claude افتحه في المتصفح.</div>
 <div id="vc">
   <section id="vp" hidden aria-label="الدردشة الصوتية">
@@ -161,12 +171,30 @@ var G={
 };
 var $=function(i){return document.getElementById(i)},menu=$('menu'),game=$('game'),frame=$('frame'),veil=$('veil');
 var calm=matchMedia('(prefers-reduced-motion:reduce)').matches,cur=null,busy=false;
-function html(b64){var s=atob(b64),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);var h=new TextDecoder('utf-8').decode(u);return h.replace(/<head[^>]*>/i,function(m){return m+'<script>try{window.claude=parent.claude}catch(e){}<\/script>'})}
+var LITE=false;try{LITE=localStorage.getItem('lama.lite')==='1'}catch(e){}
+if(LITE)document.body.classList.add('lite');
+/* يُحقن داخل كل لعبة في الوضع الخفيف: حركة أقل، دقة أقل، ٣٠ إطار، بدون تنعيم */
+var LITE_FN=function(){
+  var mm=window.matchMedia;
+  window.matchMedia=function(q){
+    if(/prefers-reduced-motion\s*:\s*reduce/.test(q))return{matches:true,media:q,onchange:null,addListener:function(){},removeListener:function(){},addEventListener:function(){},removeEventListener:function(){},dispatchEvent:function(){return false}};
+    return mm.call(window,q)};
+  try{Object.defineProperty(window,'devicePixelRatio',{get:function(){return 1},configurable:true})}catch(e){}
+  var raf=window.requestAnimationFrame,caf=window.cancelAnimationFrame,ids={},n=0,last=0;
+  window.requestAnimationFrame=function(f){var id=++n;(function go(){ids[id]=raf.call(window,function(t){if(t-last<30){go();return}last=t;delete ids[id];f(t)})})();return id};
+  window.cancelAnimationFrame=function(id){if(ids[id]!==undefined){caf.call(window,ids[id]);delete ids[id]}};
+  var gc=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(t,o){if(/webgl/.test(t))o=Object.assign({},o,{antialias:false,powerPreference:'low-power'});return gc.call(this,t,o)};
+  var s=document.createElement('style');
+  s.textContent='*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}';
+  (document.head||document.documentElement).appendChild(s);
+};
+function html(b64){var s=atob(b64),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);var h=new TextDecoder('utf-8').decode(u);return h.replace(/<head[^>]*>/i,function(m){return m+'<script>try{window.claude=parent.claude}catch(e){}<\/script>'+(LITE?'<script>('+LITE_FN.toString()+')()<\/script>':'')})}
 function show(k){
   if(cur===k)return;
   if(k&&!G[k])k=null;
-  var wait=calm?0:450;
-  if(!calm){veil.classList.remove('run');void veil.offsetWidth;veil.classList.add('run')}
+  var wait=(calm||LITE)?0:450;
+  if(!calm&&!LITE){veil.classList.remove('run');void veil.offsetWidth;veil.classList.add('run')}
   setTimeout(function(){
     if(k){frame.srcdoc=html(G[k].d);game.classList.add('on');document.body.classList.add('ingame');menu.classList.add('away');document.title=G[k].n+' · لمة'}
     else{game.classList.remove('on');document.body.classList.remove('ingame');menu.classList.remove('away');frame.srcdoc='';document.title='لمة';scrollTo(0,0)}
@@ -177,11 +205,11 @@ function route(){var h=location.hash.replace('#','');show(G[h]?h:null)}
 addEventListener('hashchange',route);
 document.querySelectorAll('.card').forEach(function(c){
   c.addEventListener('click',function(){location.hash=c.dataset.g});
-  c.addEventListener('pointermove',function(e){if(calm||e.pointerType==='touch')return;var r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;c.style.setProperty('--ry',((x-.5)*10)+'deg');c.style.setProperty('--rx',((.5-y)*10)+'deg');c.querySelector('.in').style.setProperty('--mx',x*100+'%');c.querySelector('.in').style.setProperty('--my',y*100+'%')});
+  c.addEventListener('pointermove',function(e){if(calm||LITE||e.pointerType==='touch')return;var r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;c.style.setProperty('--ry',((x-.5)*10)+'deg');c.style.setProperty('--rx',((.5-y)*10)+'deg');c.querySelector('.in').style.setProperty('--mx',x*100+'%');c.querySelector('.in').style.setProperty('--my',y*100+'%')});
   c.addEventListener('pointerleave',function(){c.style.removeProperty('--rx');c.style.removeProperty('--ry')});
 });
 $('back').addEventListener('click',function(){location.hash=''});
-setTimeout(function(){$('intro').classList.add('off');route()},calm?100:2300);
+setTimeout(function(){$('intro').classList.add('off');route()},(calm||LITE)?100:2300);
 
 
 /* voice chat */
@@ -318,12 +346,25 @@ E('vcopy').addEventListener('click',function(){var b=this;try{navigator.clipboar
 addEventListener('pagehide',function(){if(S.on)send({t:'bye'})});
 document.addEventListener('click',function(){Object.keys(S.audios).forEach(function(f){S.audios[f].play().catch(function(){})});if(S.ctx&&S.ctx.state==='suspended')S.ctx.resume()});
 })();
+/* الوضع الخفيف */
+(function(){
+var b=document.getElementById('lite');
+function paint(){b.setAttribute('aria-pressed',LITE?'true':'false');b.title=LITE?'الوضع الخفيف مفعّل. يطبَّق على الألعاب اللي تفتحها بعد الآن.':'فعّله للأجهزة الضعيفة لتقليل الحركات والتأثيرات'}
+b.addEventListener('click',function(){
+  LITE=!LITE;document.body.classList.toggle('lite',LITE);
+  try{localStorage.setItem('lama.lite',LITE?'1':'0')}catch(e){}
+  paint();
+  var t=document.getElementById('fstip');t.textContent=LITE?'تم تفعيل الوضع الخفيف. أي لعبة تفتحها الآن تشتغل بحركات وتأثيرات أقل.':'تم إيقاف الوضع الخفيف. التأثيرات الكاملة ترجع مع اللعبة القادمة.';t.hidden=false;clearTimeout(b._t);b._t=setTimeout(function(){t.hidden=true},3500);
+});
+paint();
+})();
 /* fullscreen */
+var FSMSG=document.getElementById('fstip').textContent;
 (function(){
 var b=document.getElementById('fs'),d=document.documentElement;
 function cur(){return document.fullscreenElement||document.webkitFullscreenElement}
 function sync(){var o=!!cur();b.classList.toggle('on',o);var l=o?'إنهاء ملء الشاشة':'ملء الشاشة';b.title=l;b.setAttribute('aria-label',l)}
-function tip(){var t=document.getElementById('fstip');t.hidden=false;clearTimeout(tip.t);tip.t=setTimeout(function(){t.hidden=true},7000)}
+function tip(){var t=document.getElementById('fstip');t.textContent=FSMSG;t.hidden=false;clearTimeout(tip.t);tip.t=setTimeout(function(){t.hidden=true},7000)}
 b.addEventListener('click',function(){
   var req=d.requestFullscreen||d.webkitRequestFullscreen,ex=document.exitFullscreen||document.webkitExitFullscreen;
   if(!req){tip();return}
@@ -340,6 +381,7 @@ size();addEventListener('resize',size);
 addEventListener('pointermove',function(e){mx=e.clientX;my=e.clientY});
 for(var i=0;i<60;i++)P.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*1.8+.4,s:Math.random()*.4+.1,a:Math.random()*.6+.2,p:Math.random()*6});
 (function loop(t){
+  if(LITE){cx.clearRect(0,0,W,H);setTimeout(function(){loop(performance.now())},500);return}
   cx.clearRect(0,0,W,H);
   for(var i=0;i<P.length;i++){var q=P[i];q.y-=q.s;q.x+=Math.sin(t/1800+q.p)*.25;
     var dx=q.x-mx,dy=q.y-my,d=Math.hypot(dx,dy);if(d<110){q.x+=dx/d*1.6;q.y+=dy/d*1.6}
